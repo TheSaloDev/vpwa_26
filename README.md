@@ -2,15 +2,14 @@
 
 Quasar (Vue 3) Progressive Web App · AdonisJS 7 server · PostgreSQL · Socket.IO
 
-**Documentation:** [docs/documentation.pdf](docs/documentation.pdf) (assignment, data model, architecture,
-design decisions, screenshots, tests) · **Architecture map:**
-[docs/architecture-map.pdf](docs/architecture-map.pdf)
+**Documentation:** [docs/documentation.pdf](docs/documentation.pdf) (assignment, use cases, data model,
+architecture, libraries, screenshots, running)
 
 ## Project structure
 
 ```
 vpwa_26/
-├── docs/                      documentation.pdf, architecture-map.pdf
+├── docs/                      documentation.pdf
 ├── vpwa_adonis_backend/       server (REST API + Socket.IO), port 3333
 │   ├── start/                   routes.ts, kernel.ts (middleware), socket.ts, scheduler.ts, env.ts
 │   ├── app/
@@ -37,7 +36,7 @@ vpwa_26/
 
 Requirements: Node.js 24+ (required by AdonisJS 7), PostgreSQL (or nothing extra with SQLite).
 Step-by-step instructions with demo accounts and troubleshooting:
-section 9 of [docs/documentation.pdf](docs/documentation.pdf).
+section 7 of [docs/documentation.pdf](docs/documentation.pdf).
 
 ### Server
 
