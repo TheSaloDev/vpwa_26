@@ -1,0 +1,6 @@
+# Kept locally, not in the repository: Markdown sources of the docs (the PDFs are submitted),
+# diagrams and screenshots (they are inside documentation.pdf)
+*.md
+!/README.md
+/docs/*
+!/docs/*.pdf

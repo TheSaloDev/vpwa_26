@@ -9,27 +9,37 @@ body {
 }
 
 .logreg-box {
-    padding:2rem;
-    width: 50rem;
-    height: auto;
-    background-color: #ffffff;
-
+  padding: 2rem;
+  width: 100%;
+  max-width: 50rem;
+  background-color: #ffffff;
+  border-radius: 16px;
 }
 
 .logreg-btn {
-    width: 15rem;
-    height: 4rem;
-    margin: 0.5rem;
+  width: 15rem;
+  max-width: 100%;
+  height: 4rem;
+  margin: 0.5rem;
 }
 
 .logreg-inpt {
-    width: 80%;
+  width: 80%;
 }
 
-
 .namesurname {
-    width: 80%;
-    gap: 24px; 
+  width: 80%;
+  gap: 0 24px;
+}
+
+@media (max-width: 599px) {
+  .logreg-box {
+    padding: 1rem;
+  }
+  .logreg-inpt,
+  .namesurname {
+    width: 100%;
+  }
 }
 
 .q-menu {

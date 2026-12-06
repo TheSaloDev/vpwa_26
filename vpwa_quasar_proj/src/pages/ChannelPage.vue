@@ -1,134 +1,73 @@
 <template>
-  <q-page class="channel">
+  <q-page :style-fn="pageHeight" class="column no-wrap">
     <template v-if="channel">
-      <div class="channel-header row items-center">
-        <q-icon name="tag" size="24px" class="q-mr-sm" />
-        <div class="column">
-          <span class="text-subtitle1 text-weight-bold">{{ channel.name }}</span>
-          <span class="text-caption text-grey-7">{{ channel.topic }}</span>
+      <div class="channel-header row items-center no-wrap">
+        <q-icon :name="channel.type === 'private' ? 'lock' : 'tag'" size="24px" class="q-mr-sm" />
+        <div class="column col ellipsis">
+          <span class="text-subtitle1 text-weight-bold ellipsis">{{ channel.name }}</span>
+          <span class="text-caption text-grey-7 ellipsis">
+            {{ channel.type === 'private' ? 'Private' : 'Public' }} channel · admin {{ channel.admin }}
+          </span>
         </div>
-        <q-space />
-        <MembersMenu :users="channel.users" />
-        <span class="text-caption">{{ channel.members }}</span>
+        <MembersMenu :channel="channel" />
       </div>
 
-      <div class="messages">
-        <div
-            v-for="m in channel.messages"
-            :key="m.id"
-            class="message-row"
-            :class="{ mention: isMention(m.text) }"
-        >
-            <q-chat-message
-            :name="isOwn(m) ? 'Me' : m.author"
-            :text="[m.text]"
-            :stamp="m.time"
-            :sent="isOwn(m)"
-            :bg-color="isOwn(m) ? 'primary' : 'grey-3'"
-            text-color="black"
-            />
-        </div>
-            <div class="typing" :class="{ visible: isTyping }">
-                <span>{{ nickname }} is typing</span>
-                <span class="dots"><i></i><i></i><i></i></span>
-            </div>
-        </div>
+      <!-- key -> fresh list (and infinite scroll state) for every channel -->
+      <MessageList :key="channel.name" :channel="channel" class="col" />
+
+      <TypingBar :channel="channel" />
     </template>
 
-    <div v-else class="text-center text-grey-7 q-pt-xl">Channel not found</div>
+    <!-- channel is not in my list - the server decides if I can join it -->
+    <div v-else class="text-center text-grey-7 q-pt-xl q-px-md">
+      You are not a member of #{{ route.params.id }}.
+      <div class="q-mt-md">
+        <q-btn color="primary" label="Join channel" @click="join" />
+      </div>
+    </div>
   </q-page>
 </template>
 
 <script setup>
-import { isTyping } from '@/data/typing'
-
-function isOwn(m) {
-  return m.own || m.author === nickname
-}
-
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { channels } from '@/data/channels'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useQuasar } from 'quasar'
+import { findChannel, joinChannel, loadMembers } from '@/data/store'
 import MembersMenu from '@/components/MembersMenu.vue'
+import MessageList from '@/components/MessageList.vue'
+import TypingBar from '@/components/TypingBar.vue'
 
 const route = useRoute()
-const nickname = localStorage.getItem('nickname') || ''
+const router = useRouter()
+const $q = useQuasar()
 
-const channel = computed(() =>
-  channels.find((c) => c.id === route.params.id)
+// only channels I am a member of are in the store
+const channel = computed(() => findChannel(route.params.id))
+
+// member list (with statuses) for the header
+watch(
+  channel,
+  (ch) => {
+    if (ch && !ch.membersLoaded) loadMembers(ch).catch(() => {})
+  },
+  { immediate: true },
 )
 
-function escapeRegExp(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
+// page fills exactly the space between header and footer -> messages scroll inside
+const pageHeight = (offset, height) => ({ height: `${height - offset}px`, minHeight: 0 })
 
-function isMention(text) {
-  if (!nickname) return false
-  const re = new RegExp(`(^|\\s)@${escapeRegExp(nickname)}(?=$|[\\s.,!?;:])`, 'i')
-  return re.test(text)
+async function join() {
+  const res = await joinChannel(String(route.params.id))
+  if (!res.ok) $q.notify({ type: 'negative', message: res.text })
+  else router.replace(`/channel/${res.go}`)
 }
 </script>
 
 <style scoped>
 .channel-header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 12px 16px;
+  padding: 10px 16px;
   background: white;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-}
-
-.messages {
-  padding: 16px 16px 100px;
-}
-
-.message-row {
-  padding: 2px 12px;
-  border-radius: 8px;
-  border-left: 4px solid transparent;
-}
-
-.message-row.mention {
-  background: #fff6d6;
-  border-left-color: #fdb927;
-}
-
-
-.typing {
-  height: 20px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  font-size: 12px;
-  color: black;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.typing.visible {
-  opacity: 1;
-}
-
-.dots {
-  display: inline-flex;
-  gap: 3px;
-}
-
-.dots i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: black;
-  animation: bounce 1.2s infinite ease-in-out;
-}
-
-.dots i:nth-child(2) { animation-delay: 0.2s; }
-.dots i:nth-child(3) { animation-delay: 0.4s; }
-
-@keyframes bounce {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-  30% { transform: translateY(-4px); opacity: 1; }
+  z-index: 1;
 }
 </style>

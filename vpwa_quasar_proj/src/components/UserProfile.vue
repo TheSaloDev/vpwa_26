@@ -1,23 +1,23 @@
 <template>
   <q-btn flat no-caps class="profile-btn">
-    <q-avatar size="4rem" color="primary" text-color="black" icon="person">
+    <q-avatar size="3.5rem" color="primary" text-color="black" icon="person">
       <q-badge floating rounded :color="current.color" class="status-dot" />
     </q-avatar>
 
     <div class="column items-start q-ml-sm info">
-        <span class="text-weight-medium ellipsis">{{ nickname }}</span>
-        <span class="text-caption ellipsis">{{ current.label }}</span>
+      <span class="text-weight-medium ellipsis">{{ session.nickname }}</span>
+      <span class="text-caption ellipsis">{{ current.label }}</span>
     </div>
 
     <q-menu anchor="top left" self="bottom left" :offset="[0, 8]">
-      <q-list style="width: 180px">
+      <q-list style="width: 200px">
         <q-item
-          v-for="opt in options"
-          :key="opt.value"
+          v-for="(opt, value) in STATUSES"
+          :key="value"
           clickable
           v-close-popup
-          :active="opt.value === status"
-          @click="setStatus(opt.value)"
+          :active="value === session.status"
+          @click="setStatus(value)"
         >
           <q-item-section avatar>
             <q-icon name="circle" :color="opt.color" size="14px" />
@@ -27,7 +27,12 @@
 
         <q-separator />
 
-        <q-item clickable v-close-popup @click="onLogout">
+        <q-item clickable v-close-popup to="/profile">
+          <q-item-section avatar><q-icon name="settings" /></q-item-section>
+          <q-item-section>Profile & settings</q-item-section>
+        </q-item>
+
+        <q-item clickable v-close-popup @click="logout">
           <q-item-section avatar>
             <q-icon name="logout" color="negative" />
           </q-item-section>
@@ -39,40 +44,16 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { session, STATUSES, setStatus, logout } from '@/data/store'
 
-const router = useRouter()
-const nickname = localStorage.getItem('nickname') || ''
-
-const options = [
-  { value: 'online', label: 'Online', color: 'positive' },
-  { value: 'invisible', label: 'Invisible', color: 'grey' },
-  { value: 'busy', label: 'Busy', color: 'negative' },
-  { value: 'away', label: 'Away', color: 'warning' },
-]
-
-const status = ref(localStorage.getItem('status') || 'online')
-
-const current = computed(
-  () => options.find((o) => o.value === status.value) || options[0]
-)
-
-function setStatus(value) {
-  status.value = value
-  localStorage.setItem('status', value)
-}
-
-function onLogout() {
-  localStorage.removeItem('nickname')
-  localStorage.removeItem('status')
-  router.push('/login')
-}
+// after logout() the session is empty and MainLayout.vue redirects to /login
+const current = computed(() => STATUSES[session.status] || STATUSES.online)
 </script>
 
 <style scoped>
 .profile-btn {
-  width: 220px;
+  width: 200px;
   justify-content: flex-start;
   padding: 6px 12px 6px 3px;
   border-radius: 12px;
@@ -95,5 +76,20 @@ function onLogout() {
   justify-content: flex-start;
   flex-wrap: nowrap;
   width: 100%;
+}
+
+.info {
+  min-width: 0;
+}
+
+/* phones: only the avatar */
+@media (max-width: 599px) {
+  .profile-btn {
+    width: auto;
+    padding: 3px;
+  }
+  .info {
+    display: none;
+  }
 }
 </style>

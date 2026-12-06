@@ -1,7 +1,8 @@
 <template>
   <div class="terminal">
-    <div v-if="log.length" class="log">
-      <div v-for="(line, i) in log" :key="i" class="line">{{ line }}</div>
+    <div v-if="log.length" class="log" ref="logEl">
+      <q-btn class="close" flat round dense size="xs" icon="close" color="grey-5" @click="log = []" />
+      <div v-for="(line, i) in log" :key="i" class="line" :class="line.kind">{{ line.text }}</div>
     </div>
 
     <q-input
@@ -11,140 +12,136 @@
       dark
       :placeholder="placeholder"
       class="input"
+      @update:model-value="onInput"
       @keyup.enter="submit"
     >
       <template #prepend>
         <span class="prompt">&gt;</span>
       </template>
     </q-input>
-    
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
-import { channels } from '@/data/channels'
-import { Notify, AppVisibility } from 'quasar'
+import { ref, computed, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  findChannel,
+  joinChannel,
+  inviteUser,
+  revokeUser,
+  kickUser,
+  quitChannel,
+  cancelMembership,
+  listMembers,
+  sendMessage,
+  sendTyping,
+} from '@/data/store'
 
 const route = useRoute()
-const nickname = localStorage.getItem('nickname') || ''
+const router = useRouter()
 
 const text = ref('')
 const log = ref([])
+const logEl = ref(null)
 
-const channel = computed(() =>
-  channels.find((c) => c.id === route.params.id)
-)
+const channel = computed(() => findChannel(route.params.id))
 
 const placeholder = computed(() =>
-  channel.value
-    ? `Message #${channel.value.name} (or /help)`
-    : 'Type /help'
+  channel.value ? `Message #${channel.value.name} (or /help)` : 'Type /help or /join channelName',
 )
 
-const NOTIFY_DELAY = 4000
+const HELP = [
+  'Commands:',
+  '  /join channelName [private]  join a public channel or create a new one',
+  '  /invite nickName             invite a user (admin only in private channels)',
+  '  /revoke nickName             remove a user from a private channel (admin)',
+  '  /kick nickName               vote to kick (3 votes = ban), admin bans immediately',
+  '  /quit                        delete the current channel (admin)',
+  '  /cancel                      leave the current channel (admin -> channel is deleted)',
+  '  /list                        list members of the current channel',
+  '  /clear                       clear this output',
+  'Plain text is sent as a message, @nickName addresses a user.',
+].join('\n')
+
+// what I type is shown to the others in real time ("Ed is typing"), commands are not
+let lastTyped = ''
+function onInput(value) {
+  const t = String(value ?? '')
+  const shown = t.startsWith('/') ? '' : t
+  if (shown === lastTyped) return
+  lastTyped = shown
+  sendTyping(channel.value, shown)
+}
+
+// after /quit or /cancel of the open channel go to the start page
+// (channel names are case-insensitive, the URL may differ in letter case)
+const leaveIfCurrent = (ch) => {
+  if (ch && String(route.params.id).toLowerCase() === ch.name.toLowerCase()) router.push('/')
+}
 
 const commands = {
-  help: () => 'Available commands: /help, /clear, /notify <text>. Plain text is sent to the open channel.',
+  help: () => ({ ok: true, text: HELP }),
   clear: () => {
     log.value = []
     return null
   },
-  notify: (args) => {
-    const message = args.join(' ')
-    if (!message) return 'Usage: /notify <text>'
-
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission()
-    }
-
-    setTimeout(() => showNotification(message), NOTIFY_DELAY)
-    return `Notification will appear in ${NOTIFY_DELAY / 1000}s`
+  join: ([name, flag]) => {
+    if (flag && flag.toLowerCase() !== 'private')
+      return { ok: false, text: 'Usage: /join channelName [private]' }
+    return joinChannel(name, !!flag)
   },
+  invite: ([nick]) => inviteUser(channel.value, nick),
+  revoke: ([nick]) => revokeUser(channel.value, nick),
+  kick: ([nick]) => kickUser(channel.value, nick),
+  quit: async () => {
+    const ch = channel.value
+    const res = await quitChannel(ch)
+    if (res.ok) leaveIfCurrent(ch)
+    return res
+  },
+  cancel: async () => {
+    const ch = channel.value
+    const res = await cancelMembership(ch)
+    if (res.ok) leaveIfCurrent(ch)
+    return res
+  },
+  list: () => listMembers(channel.value),
 }
 
 function addLog(...lines) {
   log.value.push(...lines)
-  log.value = log.value.slice(-8)
+  log.value = log.value.slice(-30)
+  nextTick(() => {
+    if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight
+  })
 }
 
-function sendMessage(msg) {
-  if (!channel.value) {
-    addLog('Open a channel first to send a message')
+async function submit() {
+  const raw = text.value.trim()
+  if (!raw) return
+  text.value = ''
+  onInput('')
+
+  if (!raw.startsWith('/')) {
+    const res = await sendMessage(channel.value, raw)
+    if (!res.ok) addLog({ text: res.text, kind: 'error' })
     return
   }
 
-  const time = new Date().toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  const [first, ...args] = raw.slice(1).split(/\s+/)
+  const name = first.toLowerCase()
+  const cmd = commands[name]
 
-  channel.value.messages.push({
-    id: Date.now(),
-    author: nickname,
-    text: msg,
-    time,
-    own: true,
-  })
-}
-
-function submit() {
-  const raw = text.value.trim()
-  if (!raw) return
-
-  try {
-    if (raw.startsWith('/')) {
-      const [first, ...args] = raw.slice(1).split(/\s+/)
-      const name = first.toLowerCase()
-      const cmd = commands[name]
-
-      if (!cmd) {
-        addLog(`> ${raw}`, `Unknown command: /${name}. Type /help`)
-      } else {
-        const answer = cmd(args)
-        if (answer !== null) addLog(`> ${raw}`, answer)
-      }
-    } else {
-      sendMessage(raw)
-    }
-  } catch (e) {
-    console.error(e)
-    addLog(`> ${raw}`, 'Command failed, see console')
-  } finally {
-    text.value = ''
+  if (!cmd) {
+    addLog({ text: `> ${raw}`, kind: 'cmd' }, { text: `Unknown command: /${name}. Type /help`, kind: 'error' })
+    return
   }
-}
-
-
-import { isTyping } from '@/data/typing'
-
-watch(text, (t) => {
-  const v = t.trim()
-  isTyping.value = v.length > 0 && !v.startsWith('/')
-})
-
-onBeforeUnmount(() => {
-  isTyping.value = false
-})
-
-function showNotification(message) {
-  const canSystem =
-    'Notification' in window && Notification.permission === 'granted'
-
-  if (AppVisibility.appVisible === false && canSystem) {
-    new Notification('New notification', { body: message })
-  } else {
-    Notify.create({
-      message,
-      caption: 'Notification',
-      icon: 'notifications',
-      color: 'dark',
-      textColor: 'white',
-      position: 'top-right',
-      timeout: 4000,
-    })
-  }
+  // every command (except /help, /clear) is an API call - the server decides
+  const res = await cmd(args)
+  if (!res) return
+  addLog({ text: `> ${raw}`, kind: 'cmd' }, { text: res.text, kind: res.ok ? 'ok' : 'error' })
+  if (res.ok && res.go) router.push(`/channel/${res.go}`)
 }
 </script>
 
@@ -155,6 +152,7 @@ function showNotification(message) {
   color: #d0d0d0;
   font-family: monospace;
   padding: 8px 16px;
+  border-radius: 12px;
 }
 
 .log {
@@ -162,16 +160,32 @@ function showNotification(message) {
   left: 0;
   right: 0;
   bottom: 100%;
-  max-height: 140px;
+  max-height: 200px;
   overflow-y: auto;
   padding: 8px 16px;
-  background: rgba(29, 29, 29, 0.92);
+  background: rgba(29, 29, 29, 0.94);
   border-radius: 12px 12px 0 0;
+}
+
+.close {
+  position: sticky;
+  top: 0;
+  float: right;
 }
 
 .line {
   font-size: 13px;
   white-space: pre-wrap;
+}
+
+.line.cmd {
+  color: #9e9e9e;
+}
+.line.error {
+  color: #ff8a80;
+}
+.line.ok {
+  color: #b9f6ca;
 }
 
 .prompt {

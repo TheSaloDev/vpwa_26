@@ -1,20 +1,24 @@
 <template>
-  <q-btn flat dense no-caps icon="people" :label="users.length">
-    <q-menu anchor="bottom right" self="top right" :offset="[0, 8]" class="members-menu">
+  <q-btn flat dense no-caps icon="people" :label="String(channel.members.length)">
+    <q-tooltip>Members (/list)</q-tooltip>
+    <q-menu anchor="bottom right" self="top right" :offset="[0, 8]">
       <q-list style="min-width: 240px">
-        <q-item-label header>Members, {{ users.length }}</q-item-label>
+        <q-item-label header>Members, {{ channel.members.length }}</q-item-label>
 
         <q-scroll-area style="height: 260px">
-          <q-item v-for="u in users" :key="u.nickname">
+          <q-item v-for="nick in channel.members" :key="nick">
             <q-item-section avatar>
               <q-avatar size="40px" color="primary" text-color="black" icon="person">
-                <q-badge floating rounded :color="statusOf(u.status).color" class="status-dot" />
+                <q-badge floating rounded :color="STATUSES[memberStatus(nick)].color" class="status-dot" />
               </q-avatar>
             </q-item-section>
 
             <q-item-section>
-              <q-item-label class="ellipsis">{{ u.nickname }}</q-item-label>
-              <q-item-label caption>{{ statusOf(u.status).label }}</q-item-label>
+              <q-item-label class="ellipsis">
+                {{ nick }}
+                <q-icon v-if="channel.admin === nick" name="star" color="amber" size="14px" />
+              </q-item-label>
+              <q-item-label caption>{{ STATUSES[memberStatus(nick)].label }}</q-item-label>
             </q-item-section>
           </q-item>
         </q-scroll-area>
@@ -24,18 +28,11 @@
 </template>
 
 <script setup>
+import { STATUSES, memberStatus } from '@/data/store'
+
 defineProps({
-  users: { type: Array, default: () => [] },
+  channel: { type: Object, required: true },
 })
-
-const statuses = {  //TODO maybe to different file
-  online: { label: 'Online', color: 'positive' },
-  invisible: { label: 'Offline', color: 'grey' },
-  busy: { label: 'Busy', color: 'negative' },
-  away: { label: 'Away', color: 'warning' },
-}
-
-const statusOf = (s) => statuses[s] || statuses.online
 </script>
 
 <style scoped>

@@ -1,27 +1,22 @@
 <template>
-  <q-layout view="hHh lpR fFf">
+  <q-layout view="hHh Lpr fFf">
+    <q-header elevated class="bg-dark text-white">
+      <q-toolbar>
+        <q-btn flat round dense icon="menu" aria-label="Toggle channels" @click="drawer = !drawer" />
+        <q-toolbar-title class="text-weight-bold">Slaxx</q-toolbar-title>
+        <q-btn flat round dense icon="account_circle" to="/profile" aria-label="Profile" />
+      </q-toolbar>
+    </q-header>
 
-    <q-drawer v-model="drawer" show-if-above side="left" bordered>
-  <q-list>
-    <q-item-label header>Channels</q-item-label>
-    <q-item
-      v-for="c in channels"
-      :key="c.id"
-      clickable
-      :to="`/channel/${c.id}`"
-      active-class="bg-grey-3"
-    >
-      <q-item-section avatar><q-icon name="tag" /></q-item-section>
-      <q-item-section>{{ c.name }}</q-item-section>
-    </q-item>
-  </q-list>
-</q-drawer>
+    <q-drawer v-model="drawer" show-if-above side="left" bordered :width="270">
+      <ChannelList />
+    </q-drawer>
 
     <q-page-container>
       <router-view />
     </q-page-container>
 
-    <q-footer v-if="isLoggedIn" class="footer">
+    <q-footer class="footer">
       <div class="footer-row">
         <UserProfile />
         <div class="command-wrap">
@@ -29,28 +24,34 @@
         </div>
       </div>
     </q-footer>
-
   </q-layout>
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import UserProfile from '@/components/UserProfile.vue'
 import CommandLine from '@/components/CommandLine.vue'
+import ChannelList from '@/components/ChannelList.vue'
+import { initSession, session } from '@/data/store'
+import { requestNotificationPermission } from '@/data/notifications'
+
+const drawer = ref(false)
 
 const router = useRouter()
 
-const isLoggedIn = !!localStorage.getItem('nickname')
+// after a page reload: verify the stored token, load channels, connect the socket
+initSession()
 
-onMounted(() => {
-  if (!isLoggedIn) router.replace('/login')
-})
+// logged out or token no longer valid (session cleared) -> back to the login page
+watch(
+  () => session.nickname,
+  (nick) => {
+    if (!nick) router.push('/login')
+  },
+)
 
-
-import { ref } from 'vue'
-import { channels } from '@/data/channels'
-const drawer = ref(true)
+onMounted(requestNotificationPermission)
 </script>
 
 <style scoped>
@@ -60,12 +61,20 @@ const drawer = ref(true)
 
 .footer-row {
   display: flex;
-  align-items: flex-end;   /* профиль и строка выровнены по нижнему краю */
+  align-items: flex-end;
   gap: 16px;
   padding: 8px 16px;
 }
 
 .command-wrap {
   flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 599px) {
+  .footer-row {
+    gap: 8px;
+    padding: 6px 8px;
+  }
 }
 </style>

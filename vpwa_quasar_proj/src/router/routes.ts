@@ -1,10 +1,12 @@
-import type { RouteRecordRaw } from 'vue-router';
+import type { RouteRecordRaw } from 'vue-router'
 
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
+    meta: { requiresAuth: true },
     children: [
+      { path: '', component: () => import('@/pages/ProfilePage.vue') },
       { path: 'profile', component: () => import('@/pages/ProfilePage.vue') },
       { path: 'channel/:id', component: () => import('@/pages/ChannelPage.vue') },
     ],
@@ -12,16 +14,14 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/layouts/AuthLayout.vue'),
+    meta: { guestOnly: true },
     children: [
-      { path: '', redirect: '/login' },
-      { path: 'register', component: () => import('@/pages/RegisterPage.vue') },
       { path: 'login', component: () => import('@/pages/LoginPage.vue') },
+      { path: 'register', component: () => import('@/pages/RegisterPage.vue') },
     ],
   },
-  {
-    path: '/:catchAll(.*)*',
-    component: () => import('@/pages/ErrorNotFound.vue'),
-  },
-];
+  // unknown address -> home (the guard sends guests to /login)
+  { path: '/:catchAll(.*)*', redirect: '/' },
+]
 
-export default routes;
+export default routes
